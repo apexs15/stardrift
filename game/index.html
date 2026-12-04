@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STARDRIFT — a space exploration game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #04060f;
+    color: #dfe8f5;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px;
+    background: linear-gradient(90deg, #0a1230, #141033);
+    border-bottom: 1px solid #26355e;
+  }
+  header h1 { font-size: 19px; letter-spacing: 4px; color: #9fd8ff; }
+  header h1 span { color: #ffe27a; }
+  header .tag { font-size: 12px; color: #8fa3c8; letter-spacing: 1px; }
+  #mute-btn {
+    background: #16224a; color: #cfe0ff; border: 1px solid #33507e;
+    border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px;
+  }
+  #mute-btn:hover { background: #1e2f5e; }
+  #main { display: flex; flex: 1; min-height: 0; }
+  #stage { position: relative; flex: 1; min-width: 0; background: #050914; }
+  #game-canvas { display: block; width: 100%; height: 100%; }
+  #sidebar {
+    width: 330px; flex: none; padding: 12px 14px;
+    background: #0a0f22; border-left: 1px solid #26355e;
+    display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+  }
+  .panel { background: #101736; border: 1px solid #22315c; border-radius: 8px; padding: 10px 12px; }
+  .panel h2 { font-size: 11px; letter-spacing: 2px; color: #8fa3c8; margin-bottom: 8px; text-transform: uppercase; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+  .bar-row label { width: 44px; color: #b9c8e8; }
+  .bar { flex: 1; height: 12px; background: #0a0f22; border: 1px solid #33507e; border-radius: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #2fae6e, #7be3a8); transition: width 0.2s; }
+  .bar-fill.low { background: linear-gradient(90deg, #d84a3a, #ff8a70); }
+  .bar-num { width: 58px; text-align: right; color: #e8f2ff; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 13px; }
+  .stats div b { color: #ffe27a; font-variant-numeric: tabular-nums; }
+  .stats div span { color: #8fa3c8; }
+  #mission-title { font-size: 14px; color: #ffe27a; margin-bottom: 4px; }
+  #mission-detail { font-size: 12.5px; color: #b9c8e8; line-height: 1.45; }
+  #log-list { list-style: none; font-size: 12.5px; line-height: 1.5; }
+  #log-list li { padding: 3px 0; border-bottom: 1px solid #1a2447; color: #c6d4ee; }
+  #log-list li.log-find { color: #8fe8ff; }
+  #log-list li.log-good { color: #8fe6a8; }
+  #log-list li.log-warn { color: #ffc46b; }
+  #log-list li.log-bad { color: #ff8a70; }
+  .keys { font-size: 12px; color: #8fa3c8; line-height: 1.7; }
+  .keys b { color: #dfe8f5; background: #1a2447; border: 1px solid #33507e; border-radius: 4px; padding: 0 5px; font-weight: 600; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 6, 16, 0.78); z-index: 5; text-align: center;
+  }
+  .overlay.hidden { display: none; }
+  .card { max-width: 560px; padding: 28px 34px; }
+  .card h1 { font-size: 44px; letter-spacing: 8px; color: #9fd8ff; margin-bottom: 6px; }
+  .card h1 span { color: #ffe27a; }
+  .card h2 { font-size: 26px; letter-spacing: 2px; color: #ffe27a; margin-bottom: 10px; }
+  .card p { font-size: 14.5px; line-height: 1.6; color: #c6d4ee; margin-bottom: 12px; }
+  .card .big { font-size: 18px; color: #e8f2ff; font-weight: 700; }
+  .btn {
+    display: inline-block; margin-top: 8px; padding: 12px 34px;
+    background: linear-gradient(180deg, #2f7fc4, #1d5a94); color: #fff;
+    border: 1px solid #6db3e8; border-radius: 8px; cursor: pointer;
+    font-size: 16px; font-weight: 700; letter-spacing: 2px;
+  }
+  .btn:hover { background: linear-gradient(180deg, #3a8fd4, #2470b4); }
+  .btn.ghost { background: #16224a; border-color: #33507e; font-size: 13px; padding: 9px 22px; }
+  footer { padding: 6px 16px; font-size: 11.5px; color: #6b7d9f; background: #070b1a; border-top: 1px solid #1a2447; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>STAR<span>DRIFT</span></h1>
+    <div class="tag">SURVEY SHIP SS WAYFINDER · SECTOR 7G</div>
+    <button id="mute-btn" type="button">Sound: on (N)</button>
+  </header>
+  <div id="main">
+    <div id="stage">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <div id="title-screen" class="overlay">
+        <div class="card">
+          <h1>STAR<span>DRIFT</span></h1>
+          <p class="big">Chart the unknown. Find the Lost Beacon. Come home.</p>
+          <p>You are the pilot of the survey ship <b>SS Wayfinder</b>. Nine star systems wait beyond Port Meridian. Fuel is life: every thrust and every jump burns it. Scan planets, harvest ore and fuel ice, dodge asteroid fields and radiation — and bring the Beacon home.</p>
+          <p><b>WASD / arrows</b> thrust &nbsp;·&nbsp; <b>Shift</b> boost &nbsp;·&nbsp; <b>Space</b> scan &nbsp;·&nbsp; <b>E</b> dock &amp; collect &nbsp;·&nbsp; <b>J</b> jump &nbsp;·&nbsp; <b>M</b> star map &nbsp;·&nbsp; <b>P</b> pause</p>
+          <button id="start-btn" class="btn" type="button">LAUNCH</button>
+        </div>
+      </div>
+
+      <div id="pause-screen" class="overlay hidden">
+        <div class="card">
+          <h2>PAUSED</h2>
+          <p>The Wayfinder holds position. Your fuel, hull and log are safe.</p>
+          <button id="resume-btn" class="btn" type="button">RESUME</button>
+          <button id="restart-btn" class="btn ghost" type="button">RESTART EXPEDITION</button>
+        </div>
+      </div>
+
+      <div id="win-screen" class="overlay hidden">
+        <div class="card">
+          <h2>MISSION COMPLETE</h2>
+          <p>The Lost Beacon is home. Port Meridian lights its lamps for the Wayfinder, and the sector is charted at last.</p>
+          <p id="win-score" class="big"></p>
+          <button id="win-restart-btn" class="btn" type="button">FLY AGAIN</button>
+        </div>
+      </div>
+
+      <div id="lose-screen" class="overlay hidden">
+        <div class="card">
+          <h2>EXPEDITION LOST</h2>
+          <p id="lose-reason"></p>
+          <p id="lose-score" class="big"></p>
+          <button id="lose-restart-btn" class="btn" type="button">TRY AGAIN (R)</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="sidebar">
+      <div class="panel">
+        <h2>Ship</h2>
+        <div class="bar-row"><label>Fuel</label><div class="bar"><div id="fuel-bar" class="bar-fill" style="width:78%"></div></div><span id="fuel-num" class="bar-num">78 / 100</span></div>
+        <div class="bar-row"><label>Hull</label><div class="bar"><div id="hull-bar" class="bar-fill" style="width:100%"></div></div><span id="hull-num" class="bar-num">100 / 100</span></div>
+        <div class="stats">
+          <div>Ore <b id="ore-num">0</b></div>
+          <div>Artifacts <b id="artifact-num">0</b></div>
+          <div>Score <b id="score-num">0</b></div>
+          <div>Systems <b id="charted-num">1 / 9</b></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Now · <span id="system-name">Meridian</span></h2>
+        <div id="mission-title">Chart 3 star systems</div>
+        <div id="mission-detail">Jump to new systems and fly within 120 px of their beacon star.</div>
+      </div>
+      <div class="panel" style="flex:1">
+        <h2>Discovery log</h2>
+        <ul id="log-list"></ul>
+      </div>
+      <div class="panel keys">
+        <b>WASD</b> thrust · <b>Shift</b> boost · <b>Space</b> scan · <b>E</b> dock<br>
+        <b>Click</b> set course · <b>J</b> jump to target · <b>M</b> star map<br>
+        <b>P</b> pause · <b>R</b> restart · <b>N</b> sound
+      </div>
+    </aside>
+  </div>
+  <footer>STARDRIFT — an original space exploration game. No network, no accounts, no tracking. Fly far, spend fuel wisely, and mind the flares.</footer>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
